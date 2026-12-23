@@ -33,7 +33,6 @@ try {
     JsMacros.runScript(TMP_NAME);
 
     Client.waitTick(20);
-    try { F.delete(tmpPath); } catch (e) {}
 
     for (const name of CLEANUP) {
         try {
