@@ -47,6 +47,7 @@
     ];
 
     let teleporting = false, darkness = 0, darkRect = null;
+    let updateTimerTicks = 1200; // 60 секунд
 
     function argb(a, r, g, b) { return ((a & 255) << 24) | ((r & 255) << 16) | ((g & 255) << 8) | (b & 255); }
 
@@ -455,9 +456,11 @@
             F.writeString(S.get(SELF_PATH), content, C.UTF_8);
             F.writeString(hp, newHash, C.UTF_8);
 
+            globalThis._durkaStop = true;
+            Client.waitTick(5);
             try { JsMacros.stopAll(); } catch (e) {}
             try { JsMacros.disableAll(); } catch (e) {}
-            Client.waitTick(10);
+            Client.waitTick(5);
             JsMacros.runScript(SELF_PATH);
         } catch (e) {}
     }
@@ -466,6 +469,11 @@
 
     while (true) {
         if (globalThis._durkaStop) break;
+
+        if (updateTimerTicks <= 0) {
+            updateTimerTicks = 1200;
+            checkUpdate();
+        } else updateTimerTicks--;
 
         if (buttonTimerTicks <= 0) {
             pressNearbyButtons();
