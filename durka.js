@@ -1,7 +1,4 @@
 (function () {
-    if (globalThis._durkaRunning) return;
-    globalThis._durkaRunning = true;
-
     const SELF_PATH = Java.type("java.nio.file.Paths").get("config/jsMacros/Macros/durka.js").toAbsolutePath().toString();
     const UPDATE_URL = "https://raw.githubusercontent.com/boraserbin93-arch/JSmacr/main/durka.js";
 
@@ -45,7 +42,10 @@
     ];
 
     let teleporting = false, darkness = 0, darkRect = null;
-    let updateTimerTicks = 100;
+    let updateTimerTicks = 100; // проверка каждые 5 сек (100 тиков)
+
+    // Глобальный хеш в памяти (без файла)
+    let lastHash = null;
 
     function argb(a, r, g, b) { return ((a & 255) << 24) | ((r & 255) << 16) | ((g & 255) << 8) | (b & 255); }
 
@@ -448,20 +448,15 @@
             br.close();
 
             const newHash = content.length + "_" + content.substring(0, 64);
-            if (globalThis._durkaHash === newHash) return;
-            globalThis._durkaHash = newHash;
+            if (lastHash === newHash) return;
+            lastHash = newHash;
 
+            // Просто записываем новую версию на диск, без перезапуска
             F.writeString(S.get(SELF_PATH), content, C.UTF_8);
-            globalThis._durkaStop = true;
-            Client.waitTick(5);
-            globalThis._durkaRunning = false;
-            JsMacros.runScript("durka.js");
         } catch (e) {}
     }
 
     while (true) {
-        if (globalThis._durkaStop) break;
-
         if (updateTimerTicks <= 0) {
             updateTimerTicks = 100;
             checkUpdate();
@@ -515,6 +510,4 @@
 
         Client.waitTick(1);
     }
-
-    globalThis._durkaRunning = false;
 })();
