@@ -52,6 +52,16 @@
 
     let teleporting = false, darkness = 0, darkRect = null;
 
+    function stopRequested() {
+        return SYS.getProperty("durka_stop") === "1";
+    }
+
+    function safeWait(ticks) {
+        if (stopRequested()) return false;
+        Client.waitTick(ticks);
+        return !stopRequested();
+    }
+
     function argb(a, r, g, b) { return ((a & 255) << 24) | ((r & 255) << 16) | ((g & 255) << 8) | (b & 255); }
 
     const draw = Hud.createDraw2D();
@@ -338,18 +348,19 @@
         const f = forceByDist(d);
         const vx = (dx / d) * f, vz = (dz / d) * f;
         for (let i = 0; i < pulses; i++) {
+            if (stopRequested()) return;
             if (typeof r.setDeltaMovement === "function") r.setDeltaMovement(vx, 0.05, vz);
             else if (typeof p.setVelocity === "function") p.setVelocity(vx, 0.05, vz);
-            Client.waitTick(1);
+            if (!safeWait(1)) return;
         }
     }
 
     function fadeTo(t, ticks) {
         const s = darkness;
         for (let i = 1; i <= ticks; i++) {
+            if (!safeWait(1)) return;
             darkness = s + (t - s) * (i / ticks);
             updateDarkness();
-            Client.waitTick(1);
         }
         darkness = t;
         updateDarkness();
@@ -362,13 +373,14 @@
 
     function stepChecked(p, tx, ty, tz, tol, retries) {
         for (let a = 0; a <= retries; a++) {
+            if (stopRequested()) return false;
             p.setPos(tx, ty, tz);
-            Client.waitTick(2);
+            if (!safeWait(2)) return false;
             if (isAt(p, tx, ty, tz, tol)) { zeroVel(p); return true; }
-            Client.waitTick(1);
+            if (!safeWait(1)) return false;
             if (isAt(p, tx, ty, tz, tol)) { zeroVel(p); return true; }
             zeroVel(p);
-            Client.waitTick(1);
+            if (!safeWait(1)) return false;
         }
         return false;
     }
@@ -379,6 +391,7 @@
         const total = Math.sqrt((tx - sx) ** 2 + (ty - sy) ** 2 + (tz - sz) ** 2);
         const steps = Math.max(1, Math.ceil(total / MAX_TP_STEP));
         for (let i = 1; i <= steps; i++) {
+            if (stopRequested()) return false;
             const t = i / steps;
             const nx = Math.round(sx + (tx - sx) * t);
             const ny = Math.round(sy + (ty - sy) * t);
@@ -392,6 +405,7 @@
         if (!stepChecked(p, target.x, 74, target.z, 0.8, 4)) return false;
         stepChecked(p, target.x, 74, target.z, 0.8, 2);
         for (let y = 73; y > target.y; y--) {
+            if (stopRequested()) return false;
             if (!isAir(getBlock(target.x, y, target.z))) continue;
             stepChecked(p, target.x, y, target.z, 0.8, 2);
         }
@@ -406,11 +420,11 @@
     function teleportAttempt(p, target) {
         if (!target) return false;
         p.setPos(p.getX(), 75, p.getZ());
-        Client.waitTick(2);
+        if (!safeWait(2)) return false;
         p.setPos(p.getX(), 80, p.getZ());
-        Client.waitTick(2);
+        if (!safeWait(2)) return false;
         pushTowardRG(p, 3);
-        Client.waitTick(2);
+        if (!safeWait(2)) return false;
         if (!teleportPath(p, target.x, 80, target.z, 0.8)) return false;
         if (!descendToTarget(p, target)) return false;
         const r = p.getRaw();
@@ -425,9 +439,10 @@
         try {
             fadeTo(1.0, 5);
             for (let a = 1; a <= 3; a++) {
+                if (stopRequested()) break;
                 if (teleportAttempt(p, target)) break;
                 pushTowardRG(p, 2);
-                Client.waitTick(2);
+                if (!safeWait(2)) break;
             }
             fadeTo(0.0, 5);
         } catch (e) {
@@ -466,7 +481,7 @@
     }
 
     while (true) {
-        if (SYS.getProperty("durka_stop") === "1") break;
+        if (stopRequested()) break;
 
         if (updateTimerTicks <= 0) {
             updateTimerTicks = 100;
@@ -519,7 +534,7 @@
             }
         } else lockInputs();
 
-        Client.waitTick(1);
+        if (!safeWait(1)) break;
     }
 
     SYS.setProperty("durka_running", "0");
