@@ -55,7 +55,7 @@
     const PUSH_MIN = 1.0, PUSH_MAX = 6.0, PUSH_MAX_DIST = 30.0, MAX_TP_STEP = 8.0;
     const SCULK_BLOCK_ID = "minecraft:sculk";
     const SCULK_PLACE_INTERVAL = 1000;
-    const SCULK_CLEAR_INTERVAL = 1000;
+    const SCULK_CLEAR_INTERVAL = 100;
 
     let placedSculks = [];
     let placeTimerTicks = SCULK_PLACE_INTERVAL;
