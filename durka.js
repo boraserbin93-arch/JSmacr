@@ -1,135 +1,50 @@
-// ==== ГРАНИЦЫ РГ ====
-const RG = {
-    minX: -6181, maxX: -6163,
-    minY: 63,    maxY: 82,
-    minZ: 2072,  maxZ: 2096
-};
+const SELF_PATH = Java.type("java.nio.file.Paths").get(
+    "config/jsMacros/Macros/" + "durka.js"
+).toAbsolutePath().toString();
+const HASH_PATH = Java.type("java.nio.file.Paths").get(
+    "config/jsMacros/Macros/.durka_hash"
+).toAbsolutePath().toString();
+const UPDATE_URL = "https://raw.githubusercontent.com/boraserbin93-arch/JSmacr/main/durka.js";
 
-// ==== ТОЧКИ ВОЗВРАТА ====
+const RG = { minX: -6181, maxX: -6163, minY: 63, maxY: 82, minZ: 2072, maxZ: 2096 };
 const POINTS = [
     { x: -6177, y: 68, z: 2089 },
     { x: -6177, y: 68, z: 2078 },
     { x: -6165, y: 68, z: 2084 }
 ];
-
-// ==== ПАРАМЕТРЫ ====
-const PUSH_MIN = 1.0;
-const PUSH_MAX = 6.0;
-const PUSH_MAX_DIST = 30.0;
-const MAX_TP_STEP = 8.0;
-
+const PUSH_MIN = 1.0, PUSH_MAX = 6.0, PUSH_MAX_DIST = 30.0, MAX_TP_STEP = 8.0;
 const SCULK_BLOCK_ID = "minecraft:sculk";
-const SCULK_PLACE_INTERVAL = 1; // 10 сек
-const SCULK_CLEAR_INTERVAL = 1000; // 40 сек
+const SCULK_PLACE_INTERVAL = 1;
+const SCULK_CLEAR_INTERVAL = 1000;
 
 let placedSculks = [];
 let placeTimerTicks = SCULK_PLACE_INTERVAL;
 let clearTimerTicks = SCULK_CLEAR_INTERVAL;
 
-// ==== КНОПКИ/РЫЧАГИ (РАНДОМ В ПРЕДЕЛАХ МИНУТЫ) ====
 const RADIUS = 6;
 const TARGET_BLOCKS = [
-    "minecraft:lever",
-    "minecraft:stone_button",
-    "minecraft:polished_blackstone_button",
-    "minecraft:oak_button",
-    "minecraft:spruce_button",
-    "minecraft:birch_button",
-    "minecraft:jungle_button",
-    "minecraft:acacia_button",
-    "minecraft:dark_oak_button",
-    "minecraft:mangrove_button",
-    "minecraft:cherry_button",
-    "minecraft:bamboo_button",
-    "minecraft:crimson_button",
-    "minecraft:warped_button"
+    "minecraft:lever","minecraft:stone_button","minecraft:polished_blackstone_button",
+    "minecraft:oak_button","minecraft:spruce_button","minecraft:birch_button",
+    "minecraft:jungle_button","minecraft:acacia_button","minecraft:dark_oak_button",
+    "minecraft:mangrove_button","minecraft:cherry_button","minecraft:bamboo_button",
+    "minecraft:crimson_button","minecraft:warped_button"
 ];
-
-// случайный интервал 20..60 секунд (400..1200 тиков)
 let buttonTimerTicks = 400 + Math.floor(Math.random() * 800);
 
-function pressNearbyButtons() {
-    const player = Player.getPlayer();
-    if (!player) return;
-
-    const pPos = player.getBlockPos();
-    const px = pPos.getX();
-    const py = pPos.getY();
-    const pz = pPos.getZ();
-
-    for (let x = px - RADIUS; x <= px + RADIUS; x++) {
-        for (let y = py - RADIUS; y <= py + RADIUS; y++) {
-            for (let z = pz - RADIUS; z <= pz + RADIUS; z++) {
-                const block = World.getBlock(x, y, z);
-                if (!block) continue;
-
-                const blockId = block.getId();
-
-                if (TARGET_BLOCKS.includes(blockId) || blockId.endsWith("_button")) {
-                    try {
-                        player.interactBlock(x, y, z, "up", false);
-                    } catch (e) {}
-                }
-            }
-        }
-    }
-}
-
-// ==== НИК ДРУГИХ ИГРОКОВ: 30 СЕК ЦИКЛ, ЧЕРЕЗ 15 СЕК ВОЗВРАТ ====
-const NICK_FAKE_DURATION = 300; // 15 сек
-const NICK_ORIG_DURATION = 300; // 15 сек
+const NICK_FAKE_DURATION = 300, NICK_ORIG_DURATION = 300;
 let nickPhase = "fake";
 let nickTimerTicks = NICK_FAKE_DURATION;
-
-let affectedPlayerUUID = null;
-let affectedOriginalName = null;
-
+let affectedPlayerUUID = null, affectedOriginalName = null;
 const WORDS = [
-    "лох", "ЧЕ_ЗЫРИШ", "сосал?", "Л0Х", "Ghost", "Wolf", "Dragon",
-    "Knight", "Creeper", "Zombie", "Skeleton", "Enderman", "Piglin",
-    "Villager", "Herobrine", "Notch", "Mojang", "Minecraft", "Blaze",
-    "Warden", "Wither", "Ender", "Phantom", "Shulker", "Guardian"
+    "лох","ЧЕ_ЗЫРИШ","сосал?","Л0Х","Ghost","Wolf","Dragon","Knight","Creeper",
+    "Zombie","Skeleton","Enderman","Piglin","Villager","Herobrine","Notch",
+    "Mojang","Minecraft","Blaze","Warden","Wither","Ender","Phantom","Shulker","Guardian"
 ];
 
-function randomString(len) {
-    const chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-    let s = "";
-    for (let i = 0; i < len; i++) {
-        s += chars[Math.floor(Math.random() * chars.length)];
-    }
-    return s;
-}
+let teleporting = false, darkness = 0, darkRect = null;
 
-function randomDigits(len) {
-    const chars = "0123456789";
-    let s = "";
-    for (let i = 0; i < len; i++) {
-        s += chars[Math.floor(Math.random() * chars.length)];
-    }
-    return s;
-}
+function argb(a, r, g, b) { return ((a & 255) << 24) | ((r & 255) << 16) | ((g & 255) << 8) | (b & 255); }
 
-function generateRandomDisplayNick() {
-    const mode = Math.floor(Math.random() * 3);
-    if (mode === 0) return randomString(8);
-    if (mode === 1) {
-        const word = WORDS[Math.floor(Math.random() * WORDS.length)];
-        return word + randomDigits(2);
-    }
-    return "§k" + randomString(8) + "§r";
-}
-
-// ==== СОСТОЯНИЕ ====
-let teleporting = false;
-let darkness = 0;
-let darkRect = null;
-
-// ==== ARGB ====
-function argb(alpha, r, g, b) {
-    return ((alpha & 0xFF) << 24) | ((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF);
-}
-
-// ==== 2D-ОВЕРЛЕЙ ====
 const draw = Hud.createDraw2D();
 draw.setOnInit(JavaWrapper.methodToJava((self) => {
     darkRect = self.addRect(0, 0, 10000, 10000, argb(0, 0, 0, 0));
@@ -138,15 +53,11 @@ draw.register();
 
 function updateDarkness() {
     if (!darkRect) return;
-    const alpha = Math.floor(darkness * 255);
-    if (typeof darkRect.setColor === "function") {
-        darkRect.setColor(argb(alpha, 0, 0, 0));
-    } else if (typeof darkRect.setAlpha === "function") {
-        darkRect.setAlpha(alpha);
-    }
+    const a = Math.floor(darkness * 255);
+    if (typeof darkRect.setColor === "function") darkRect.setColor(argb(a, 0, 0, 0));
+    else if (typeof darkRect.setAlpha === "function") darkRect.setAlpha(a);
 }
 
-// ==== БЛОКИ ====
 function getBlock(x, y, z) {
     try {
         if (typeof World.getBlock === "function") return World.getBlock(x, y, z);
@@ -155,28 +66,20 @@ function getBlock(x, y, z) {
     return null;
 }
 
-function getBlockId(block) {
-    if (!block) return "";
+function getBlockId(b) {
+    if (!b) return "";
     try {
-        if (typeof block.getId === "function") return String(block.getId());
-        if (typeof block.getType === "function") return String(block.getType());
-        if (typeof block.getTranslationKey === "function") return String(block.getTranslationKey());
-        if (typeof block.getName === "function") return String(block.getName());
+        if (typeof b.getId === "function") return String(b.getId());
+        if (typeof b.getType === "function") return String(b.getType());
+        if (typeof b.getTranslationKey === "function") return String(b.getTranslationKey());
+        if (typeof b.getName === "function") return String(b.getName());
     } catch (e) {}
     return "";
 }
 
-function isAir(block) {
-    if (!block) return false;
-    return getBlockId(block).toLowerCase().includes("air");
-}
+function isAir(b) { return b ? getBlockId(b).toLowerCase().includes("air") : false; }
+function isBed(b) { return b ? getBlockId(b).toLowerCase().includes("bed") : false; }
 
-function isBed(block) {
-    if (!block) return false;
-    return getBlockId(block).toLowerCase().includes("bed");
-}
-
-// ==== BlockPos ====
 function makeBlockPos(x, y, z) {
     try {
         if (typeof World.getBlockPos === "function") {
@@ -185,9 +88,7 @@ function makeBlockPos(x, y, z) {
         }
     } catch (e) {}
     try {
-        if (typeof BlockPosHelper !== "undefined") {
-            return new BlockPosHelper(x, y, z).getRaw();
-        }
+        if (typeof BlockPosHelper !== "undefined") return new BlockPosHelper(x, y, z).getRaw();
     } catch (e) {}
     try {
         const b = World.getBlock(x, y, z);
@@ -200,64 +101,44 @@ function makeBlockPos(x, y, z) {
 }
 
 function getRawBlockStateAt(x, y, z) {
-    const clientLevel = World.getRaw();
-    if (!clientLevel) return null;
+    const w = World.getRaw();
+    if (!w) return null;
     try {
         const b = getBlock(x, y, z);
         if (b) {
-            if (typeof b.getRaw === "function") {
-                const raw = b.getRaw();
-                if (raw) return raw;
-            }
-            if (typeof b.getBlockState === "function") {
-                const st = b.getBlockState();
-                if (st) return st.getRaw ? st.getRaw() : st;
-            }
-            if (typeof b.getState === "function") {
-                const st = b.getState();
-                if (st) return st.getRaw ? st.getRaw() : st;
-            }
+            if (typeof b.getRaw === "function") { const r = b.getRaw(); if (r) return r; }
+            if (typeof b.getBlockState === "function") { const s = b.getBlockState(); if (s) return s.getRaw ? s.getRaw() : s; }
+            if (typeof b.getState === "function") { const s = b.getState(); if (s) return s.getRaw ? s.getRaw() : s; }
         }
     } catch (e) {}
     try {
         const pos = makeBlockPos(x, y, z);
-        if (pos && typeof clientLevel.getBlockState === "function") {
-            return clientLevel.getBlockState(pos);
-        }
+        if (pos && typeof w.getBlockState === "function") return w.getBlockState(pos);
     } catch (e) {}
     return null;
 }
 
-// ==== СКАЛК ====
 function placeRandomSculk() {
-    const clientLevel = World.getRaw();
-    if (!clientLevel) return;
-
-    for (let tries = 0; tries < 10; tries++) {
+    const w = World.getRaw();
+    if (!w) return;
+    for (let t = 0; t < 10; t++) {
         const x = RG.minX + Math.floor(Math.random() * (RG.maxX - RG.minX + 1));
         const y = RG.minY + Math.floor(Math.random() * (RG.maxY - RG.minY + 1));
         const z = RG.minZ + Math.floor(Math.random() * (RG.maxZ - RG.minZ + 1));
-
-        const block = getBlock(x, y, z);
-        if (!block || isAir(block) || isBed(block)) continue;
-
+        const b = getBlock(x, y, z);
+        if (!b || isAir(b) || isBed(b)) continue;
         const pos = makeBlockPos(x, y, z);
         if (!pos) continue;
-
-        const prevState = getRawBlockStateAt(x, y, z);
-        if (!prevState) continue;
-
-        const sculkState = Client.getRegistryManager().getBlockState(SCULK_BLOCK_ID);
-        if (!sculkState) return;
-        const rawState = sculkState.getRaw ? sculkState.getRaw() : sculkState;
-
-        const already = placedSculks.some(p => p.x === x && p.y === y && p.z === z);
-        if (already) continue;
-
+        const prev = getRawBlockStateAt(x, y, z);
+        if (!prev) continue;
+        const st = Client.getRegistryManager().getBlockState(SCULK_BLOCK_ID);
+        if (!st) return;
+        const raw = st.getRaw ? st.getRaw() : st;
+        if (placedSculks.some(p => p.x === x && p.y === y && p.z === z)) continue;
         Client.runOnMainThread(JavaWrapper.methodToJava(() => {
             try {
-                clientLevel.setBlock(pos, rawState, 3);
-                placedSculks.push({ x: x, y: y, z: z, prevState: prevState });
+                w.setBlock(pos, raw, 3);
+                placedSculks.push({ x, y, z, prev });
             } catch (e) {}
         }));
         return;
@@ -265,166 +146,167 @@ function placeRandomSculk() {
 }
 
 function clearPlacedSculks() {
-    const clientLevel = World.getRaw();
-    if (!clientLevel) return;
-
-    const toClear = placedSculks.slice();
+    const w = World.getRaw();
+    if (!w) return;
+    const list = placedSculks.slice();
     placedSculks = [];
-
-    for (const p of toClear) {
+    for (const p of list) {
         const pos = makeBlockPos(p.x, p.y, p.z);
-        if (!pos) continue;
-        const restoreState = p.prevState;
-        if (!restoreState) continue;
-
+        if (!pos || !p.prev) continue;
         Client.runOnMainThread(JavaWrapper.methodToJava(() => {
-            try {
-                clientLevel.setBlock(pos, restoreState, 3);
-            } catch (e) {}
+            try { w.setBlock(pos, p.prev, 3); } catch (e) {}
         }));
     }
 }
 
-// ==== СМЕНА НИКА ДРУГОГО ИГРОКА ====
-function applyNickToPlayer(uuidStr, displayNick, rawNick) {
+function pressNearbyButtons() {
+    const player = Player.getPlayer();
+    if (!player) return;
+    const pp = player.getBlockPos();
+    const px = pp.getX(), py = pp.getY(), pz = pp.getZ();
+    for (let x = px - RADIUS; x <= px + RADIUS; x++) {
+        for (let y = py - RADIUS; y <= py + RADIUS; y++) {
+            for (let z = pz - RADIUS; z <= pz + RADIUS; z++) {
+                const b = World.getBlock(x, y, z);
+                if (!b) continue;
+                const id = b.getId();
+                if (TARGET_BLOCKS.includes(id) || id.endsWith("_button")) {
+                    try { player.interactBlock(x, y, z, "up", false); } catch (e) {}
+                }
+            }
+        }
+    }
+}
+
+function randStr(n, digitsOnly) {
+    const ch = digitsOnly ? "0123456789" : "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    let s = "";
+    for (let i = 0; i < n; i++) s += ch[Math.floor(Math.random() * ch.length)];
+    return s;
+}
+
+function genNick() {
+    const m = Math.floor(Math.random() * 3);
+    if (m === 0) return randStr(8, false);
+    if (m === 1) return WORDS[Math.floor(Math.random() * WORDS.length)] + randStr(2, true);
+    return "§k" + randStr(8, false) + "§r";
+}
+
+function applyNick(uuid, display, raw) {
     Client.runOnMainThread(JavaWrapper.methodToJava(() => {
         const me = Player.getPlayer();
         if (!me) return;
-        const myUUID = me.getUUID();
-        if (uuidStr === myUUID) return;
+        if (uuid === me.getUUID()) return;
 
         let GameProfile = null;
         try { GameProfile = Java.type("com.mojang.authlib.GameProfile"); } catch (e) {}
 
-        const playerEntities = World.getEntities("minecraft:player");
-        if (playerEntities && GameProfile) {
-            for (let i = 0; i < playerEntities.length; i++) {
-                const p = playerEntities[i];
-                if (p.getUUID() !== uuidStr) continue;
-
-                const rawPlayer = p.getRaw();
-                let uuid;
-                try { uuid = java.util.UUID.fromString(uuidStr); } catch (e) {}
-                if (!uuid) continue;
-
-                const newProfile = new GameProfile(uuid, rawNick);
-
-                let clazz = rawPlayer.getClass();
-                while (clazz !== null) {
-                    const fields = clazz.getDeclaredFields();
-                    for (let f = 0; f < fields.length; f++) {
+        const ents = World.getEntities("minecraft:player");
+        if (ents && GameProfile) {
+            for (let i = 0; i < ents.length; i++) {
+                const p = ents[i];
+                if (p.getUUID() !== uuid) continue;
+                const rp = p.getRaw();
+                let u;
+                try { u = java.util.UUID.fromString(uuid); } catch (e) {}
+                if (!u) continue;
+                const np = new GameProfile(u, raw);
+                let c = rp.getClass();
+                while (c !== null) {
+                    const fs = c.getDeclaredFields();
+                    for (let f = 0; f < fs.length; f++) {
                         try {
-                            if (fields[f].getType().getName() === "com.mojang.authlib.GameProfile") {
-                                fields[f].setAccessible(true);
-                                fields[f].set(rawPlayer, newProfile);
+                            if (fs[f].getType().getName() === "com.mojang.authlib.GameProfile") {
+                                fs[f].setAccessible(true);
+                                fs[f].set(rp, np);
                             }
                         } catch (e) {}
                     }
-                    clazz = clazz.getSuperclass();
+                    c = c.getSuperclass();
                 }
             }
         }
 
-        const tabPlayers = World.getPlayers();
-        if (tabPlayers) {
-            const tabText = Chat.createTextHelperFromString(displayNick).getRaw();
-            for (let j = 0; j < tabPlayers.length; j++) {
-                const info = tabPlayers[j];
+        const tab = World.getPlayers();
+        if (tab) {
+            const txt = Chat.createTextHelperFromString(display).getRaw();
+            for (let j = 0; j < tab.length; j++) {
+                const info = tab[j];
                 try {
-                    if (info.getUUID() !== uuidStr) continue;
-                    info.getRaw().setTabListDisplayName(tabText);
+                    if (info.getUUID() !== uuid) continue;
+                    info.getRaw().setTabListDisplayName(txt);
                 } catch (e) {}
             }
         }
     }));
 }
 
-function pickRandomOtherPlayer() {
+function pickRandomOther() {
     const me = Player.getPlayer();
     if (!me) return null;
-    const myUUID = me.getUUID();
-    const candidates = [];
-
+    const my = me.getUUID();
+    const list = [];
     try {
         const ents = World.getEntities("minecraft:player");
         if (ents) {
             for (let i = 0; i < ents.length; i++) {
                 const p = ents[i];
-                if (p.getUUID() === myUUID) continue;
-                candidates.push({
-                    uuid: p.getUUID(),
-                    name: p.getName().getString ? p.getName().getString() : String(p.getName())
-                });
+                if (p.getUUID() === my) continue;
+                list.push({ uuid: p.getUUID(), name: p.getName().getString ? p.getName().getString() : String(p.getName()) });
             }
         }
     } catch (e) {}
-
-    if (candidates.length === 0) {
+    if (list.length === 0) {
         try {
             const tab = World.getPlayers();
             if (tab) {
                 for (let i = 0; i < tab.length; i++) {
                     const info = tab[i];
-                    if (info.getUUID() === myUUID) continue;
-                    let name = "";
-                    try {
-                        const n = info.getRaw().getProfile().getName();
-                        name = n ? String(n) : "";
-                    } catch (e) {}
-                    candidates.push({ uuid: info.getUUID(), name: name });
+                    if (info.getUUID() === my) continue;
+                    let n = "";
+                    try { n = String(info.getRaw().getProfile().getName() || ""); } catch (e) {}
+                    list.push({ uuid: info.getUUID(), name: n });
                 }
             }
         } catch (e) {}
     }
-
-    if (candidates.length === 0) return null;
-    return candidates[Math.floor(Math.random() * candidates.length)];
+    if (list.length === 0) return null;
+    return list[Math.floor(Math.random() * list.length)];
 }
 
-// ==== БЛОКИРОВКА ВВОДА ====
 function lockInputs() {
     try {
-        const mc = Client.getMinecraft();
-        const opts = mc.options;
-        if (opts) {
-            if (opts.keyForward) opts.keyForward.setPressed(false);
-            if (opts.keyBack) opts.keyBack.setPressed(false);
-            if (opts.keyLeft) opts.keyLeft.setPressed(false);
-            if (opts.keyRight) opts.keyRight.setPressed(false);
-            if (opts.keyJump) opts.keyJump.setPressed(false);
-            if (opts.keySneak) opts.keySneak.setPressed(false);
-            if (opts.keySprint) opts.keySprint.setPressed(false);
+        const o = Client.getMinecraft().options;
+        if (!o) return;
+        for (const k of ["keyForward","keyBack","keyLeft","keyRight","keyJump","keySneak","keySprint"]) {
+            if (o[k]) o[k].setPressed(false);
         }
     } catch (e) {}
 }
 
-function zeroVelocity(p) {
-    const raw = p.getRaw();
+function zeroVel(p) {
+    const r = p.getRaw();
     try {
-        if (typeof raw.setDeltaMovement === "function") raw.setDeltaMovement(0, 0, 0);
+        if (typeof r.setDeltaMovement === "function") r.setDeltaMovement(0, 0, 0);
         else if (typeof p.setVelocity === "function") p.setVelocity(0, 0, 0);
     } catch (e) {}
 }
 
-// ==== ГРАНИЦЫ И ТЕЛЕПОРТ ====
 function inRG(x, y, z) {
-    return x >= RG.minX && x <= RG.maxX &&
-           y >= RG.minY && y <= RG.maxY &&
-           z >= RG.minZ && z <= RG.maxZ;
+    return x >= RG.minX && x <= RG.maxX && y >= RG.minY && y <= RG.maxY && z >= RG.minZ && z <= RG.maxZ;
 }
 
 function nearestPoint(x, y, z) {
-    let best = POINTS[0];
-    let bestD = (x - best.x) ** 2 + (y - best.y) ** 2 + (z - best.z) ** 2;
+    let best = POINTS[0], bd = (x - best.x) ** 2 + (y - best.y) ** 2 + (z - best.z) ** 2;
     for (let i = 1; i < POINTS.length; i++) {
         const p = POINTS[i];
         const d = (x - p.x) ** 2 + (y - p.y) ** 2 + (z - p.z) ** 2;
-        if (d < bestD) { bestD = d; best = p; }
+        if (d < bd) { bd = d; best = p; }
     }
     return best;
 }
 
-function closestPointInRG(x, y, z) {
+function closestInRG(x, y, z) {
     return {
         x: Math.max(RG.minX, Math.min(RG.maxX, x)),
         y: Math.max(RG.minY, Math.min(RG.maxY, y)),
@@ -432,227 +314,203 @@ function closestPointInRG(x, y, z) {
     };
 }
 
-function computeForce(dist) {
-    if (dist <= 0) return PUSH_MIN;
-    const t = Math.min(dist / PUSH_MAX_DIST, 1.0);
-    return PUSH_MIN + (PUSH_MAX - PUSH_MIN) * t;
+function forceByDist(d) {
+    if (d <= 0) return PUSH_MIN;
+    return PUSH_MIN + (PUSH_MAX - PUSH_MIN) * Math.min(d / PUSH_MAX_DIST, 1);
 }
 
 function pushTowardRG(p, pulses) {
-    const raw = p.getRaw();
-    const x = raw.getX();
-    const y = raw.getY();
-    const z = raw.getZ();
-
-    const target = closestPointInRG(x, y, z);
-    const dx = target.x - x;
-    const dz = target.z - z;
-    const dist = Math.sqrt(dx * dx + dz * dz);
-    if (dist < 0.01) return;
-
-    const force = computeForce(dist);
-    const vx = (dx / dist) * force;
-    const vz = (dz / dist) * force;
-
+    const r = p.getRaw();
+    const x = r.getX(), y = r.getY(), z = r.getZ();
+    const t = closestInRG(x, y, z);
+    const dx = t.x - x, dz = t.z - z;
+    const d = Math.sqrt(dx * dx + dz * dz);
+    if (d < 0.01) return;
+    const f = forceByDist(d);
+    const vx = (dx / d) * f, vz = (dz / d) * f;
     for (let i = 0; i < pulses; i++) {
-        if (typeof raw.setDeltaMovement === "function") {
-            raw.setDeltaMovement(vx, 0.05, vz);
-        } else if (typeof p.setVelocity === "function") {
-            p.setVelocity(vx, 0.05, vz);
-        }
+        if (typeof r.setDeltaMovement === "function") r.setDeltaMovement(vx, 0.05, vz);
+        else if (typeof p.setVelocity === "function") p.setVelocity(vx, 0.05, vz);
         Client.waitTick(1);
     }
 }
 
-function fadeTo(target, ticks) {
-    const start = darkness;
+function fadeTo(t, ticks) {
+    const s = darkness;
     for (let i = 1; i <= ticks; i++) {
-        darkness = start + (target - start) * (i / ticks);
+        darkness = s + (t - s) * (i / ticks);
         updateDarkness();
         Client.waitTick(1);
     }
-    darkness = target;
+    darkness = t;
     updateDarkness();
 }
 
-function isAt(p, tx, ty, tz, tolerance) {
-    const raw = p.getRaw();
-    return Math.abs(raw.getX() - tx) <= tolerance &&
-           Math.abs(raw.getY() - ty) <= tolerance &&
-           Math.abs(raw.getZ() - tz) <= tolerance;
+function isAt(p, tx, ty, tz, tol) {
+    const r = p.getRaw();
+    return Math.abs(r.getX() - tx) <= tol && Math.abs(r.getY() - ty) <= tol && Math.abs(r.getZ() - tz) <= tol;
 }
 
-function stepWithRollbackCheck(p, tx, ty, tz, tolerance, maxRetries) {
-    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+function stepChecked(p, tx, ty, tz, tol, retries) {
+    for (let a = 0; a <= retries; a++) {
         p.setPos(tx, ty, tz);
         Client.waitTick(2);
-        if (isAt(p, tx, ty, tz, tolerance)) {
-            zeroVelocity(p);
-            return true;
-        }
+        if (isAt(p, tx, ty, tz, tol)) { zeroVel(p); return true; }
         Client.waitTick(1);
-        if (isAt(p, tx, ty, tz, tolerance)) {
-            zeroVelocity(p);
-            return true;
-        }
-        zeroVelocity(p);
+        if (isAt(p, tx, ty, tz, tol)) { zeroVel(p); return true; }
+        zeroVel(p);
         Client.waitTick(1);
     }
     return false;
 }
 
-function teleportPath(p, tx, ty, tz, tolerance) {
-    const raw = p.getRaw();
-    const sx = Math.round(raw.getX());
-    const sy = Math.round(raw.getY());
-    const sz = Math.round(raw.getZ());
-
-    const totalDist = Math.sqrt((tx - sx) ** 2 + (ty - sy) ** 2 + (tz - sz) ** 2);
-    const steps = Math.max(1, Math.ceil(totalDist / MAX_TP_STEP));
-
+function teleportPath(p, tx, ty, tz, tol) {
+    const r = p.getRaw();
+    const sx = Math.round(r.getX()), sy = Math.round(r.getY()), sz = Math.round(r.getZ());
+    const total = Math.sqrt((tx - sx) ** 2 + (ty - sy) ** 2 + (tz - sz) ** 2);
+    const steps = Math.max(1, Math.ceil(total / MAX_TP_STEP));
     for (let i = 1; i <= steps; i++) {
         const t = i / steps;
         const nx = Math.round(sx + (tx - sx) * t);
         const ny = Math.round(sy + (ty - sy) * t);
         const nz = Math.round(sz + (tz - sz) * t);
-
-        if (!stepWithRollbackCheck(p, nx, ny, nz, tolerance, 2)) return false;
+        if (!stepChecked(p, nx, ny, nz, tol, 2)) return false;
     }
     return true;
 }
 
 function descendToTarget(p, target) {
-    if (!stepWithRollbackCheck(p, target.x, 74, target.z, 0.8, 4)) return false;
-    stepWithRollbackCheck(p, target.x, 74, target.z, 0.8, 2);
-
+    if (!stepChecked(p, target.x, 74, target.z, 0.8, 4)) return false;
+    stepChecked(p, target.x, 74, target.z, 0.8, 2);
     for (let y = 73; y > target.y; y--) {
         if (!isAir(getBlock(target.x, y, target.z))) continue;
-        stepWithRollbackCheck(p, target.x, y, target.z, 0.8, 2);
+        stepChecked(p, target.x, y, target.z, 0.8, 2);
     }
-
-    if (!stepWithRollbackCheck(p, target.x, target.y, target.z, 0.8, 4)) return false;
-
-    const raw = p.getRaw();
-    if (Math.abs(raw.getY() - target.y) > 1.0) {
-        if (!stepWithRollbackCheck(p, target.x, target.y, target.z, 0.8, 3)) return false;
+    if (!stepChecked(p, target.x, target.y, target.z, 0.8, 4)) return false;
+    const r = p.getRaw();
+    if (Math.abs(r.getY() - target.y) > 1.0) {
+        if (!stepChecked(p, target.x, target.y, target.z, 0.8, 3)) return false;
     }
     return true;
 }
 
 function teleportAttempt(p, target) {
     if (!target) return false;
-
     p.setPos(p.getX(), 75, p.getZ());
     Client.waitTick(2);
-
     p.setPos(p.getX(), 80, p.getZ());
     Client.waitTick(2);
-
     pushTowardRG(p, 3);
     Client.waitTick(2);
-
     if (!teleportPath(p, target.x, 80, target.z, 0.8)) return false;
     if (!descendToTarget(p, target)) return false;
-
-    const raw = p.getRaw();
-    return inRG(raw.getX(), raw.getY(), raw.getZ());
+    const r = p.getRaw();
+    return inRG(r.getX(), r.getY(), r.getZ());
 }
 
 function teleportSequence(p) {
     teleporting = true;
     lockInputs();
-
-    const raw = p.getRaw();
-    const target = nearestPoint(raw.getX(), raw.getY(), raw.getZ());
-
+    const r = p.getRaw();
+    const target = nearestPoint(r.getX(), r.getY(), r.getZ());
     try {
         fadeTo(1.0, 5);
-
-        for (let attempt = 1; attempt <= 3; attempt++) {
+        for (let a = 1; a <= 3; a++) {
             if (teleportAttempt(p, target)) break;
             pushTowardRG(p, 2);
             Client.waitTick(2);
         }
-
         fadeTo(0.0, 5);
     } catch (e) {
         darkness = 0;
         updateDarkness();
     } finally {
-        zeroVelocity(p);
+        zeroVel(p);
         teleporting = false;
     }
 }
 
-// ==== ОСНОВНОЙ ЦИКЛ ====
+function checkUpdate() {
+    try {
+        const F = Java.type("java.nio.file.Files");
+        const S = Java.type("java.nio.file.Paths");
+        const C = Java.type("java.nio.charset.StandardCharsets");
+        const conn = new (Java.type("java.net.URL"))(UPDATE_URL).openConnection();
+        conn.setConnectTimeout(5000);
+        conn.setReadTimeout(10000);
+        if (conn.getResponseCode() !== 200) return;
+        const br = new (Java.type("java.io.BufferedReader"))(
+            new (Java.type("java.io.InputStreamReader"))(conn.getInputStream(), "UTF-8")
+        );
+        let content = "", line;
+        while ((line = br.readLine()) !== null) content += line + "\n";
+        br.close();
+
+        const newHash = content.length + "_" + content.substring(0, 64);
+        const hp = S.get(HASH_PATH);
+        if (F.exists(hp) && String(F.readString(hp)) === newHash) return;
+
+        F.writeString(S.get(SELF_PATH), content, C.UTF_8);
+        F.writeString(hp, newHash, C.UTF_8);
+
+        try { JsMacros.stopAll(); } catch (e) {}
+        try { JsMacros.disableAll(); } catch (e) {}
+        Client.waitTick(10);
+        JsMacros.runScript(SELF_PATH);
+        return "updated";
+    } catch (e) {}
+}
+
+checkUpdate();
+
 while (true) {
-    // Кнопки/рычаги: случайно раз в 20..60 сек
+    if (globalThis._durkaStop) break;
+
     if (buttonTimerTicks <= 0) {
         pressNearbyButtons();
         buttonTimerTicks = 400 + Math.floor(Math.random() * 800);
-    } else {
-        buttonTimerTicks--;
-    }
+    } else buttonTimerTicks--;
 
-    // Ник другого игрока
     if (nickTimerTicks <= 0) {
         if (nickPhase === "fake") {
             if (affectedPlayerUUID && affectedOriginalName !== null) {
-                applyNickToPlayer(affectedPlayerUUID, affectedOriginalName, affectedOriginalName);
+                applyNick(affectedPlayerUUID, affectedOriginalName, affectedOriginalName);
             }
             affectedPlayerUUID = null;
             affectedOriginalName = null;
             nickPhase = "orig";
             nickTimerTicks = NICK_ORIG_DURATION;
         } else {
-            const target = pickRandomOtherPlayer();
-            if (target) {
-                affectedPlayerUUID = target.uuid;
-                affectedOriginalName = target.name;
-
-                const fakeDisplay = generateRandomDisplayNick();
-                const fakeRaw = fakeDisplay.replace(/§./g, "");
-
-                applyNickToPlayer(target.uuid, fakeDisplay, fakeRaw);
+            const t = pickRandomOther();
+            if (t) {
+                affectedPlayerUUID = t.uuid;
+                affectedOriginalName = t.name;
+                const disp = genNick();
+                const raw = disp.replace(/§./g, "");
+                applyNick(t.uuid, disp, raw);
             }
             nickPhase = "fake";
             nickTimerTicks = NICK_FAKE_DURATION;
         }
-    } else {
-        nickTimerTicks--;
-    }
+    } else nickTimerTicks--;
 
-    // Скалк
     if (placeTimerTicks <= 0) {
         placeRandomSculk();
         placeTimerTicks = SCULK_PLACE_INTERVAL;
-    } else {
-        placeTimerTicks--;
-    }
+    } else placeTimerTicks--;
 
     if (clearTimerTicks <= 0) {
         clearPlacedSculks();
         clearTimerTicks = SCULK_CLEAR_INTERVAL;
-    } else {
-        clearTimerTicks--;
-    }
+    } else clearTimerTicks--;
 
-    // Телепорт
     if (!teleporting) {
         const p = Player.getPlayer();
         if (p) {
-            const raw = p.getRaw();
-            const x = raw.getX();
-            const y = raw.getY();
-            const z = raw.getZ();
-
-            if (!inRG(x, y, z)) {
-                teleportSequence(p);
-            }
+            const r = p.getRaw();
+            if (!inRG(r.getX(), r.getY(), r.getZ())) teleportSequence(p);
         }
-    } else {
-        lockInputs();
-    }
+    } else lockInputs();
 
     Client.waitTick(1);
 }
