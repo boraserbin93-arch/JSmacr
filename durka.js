@@ -8,8 +8,43 @@
     const S = Java.type("java.nio.file.Paths");
     const C = Java.type("java.nio.charset.StandardCharsets");
 
-    if (F.exists(S.get(LOCK_PATH))) return;
-    F.writeString(S.get(LOCK_PATH), "1", C.UTF_8);
+    function checkUpdate() {
+        try {
+            const conn = new (Java.type("java.net.URL"))(UPDATE_URL).openConnection();
+            conn.setConnectTimeout(5000);
+            conn.setReadTimeout(10000);
+            if (conn.getResponseCode() !== 200) return false;
+
+            const br = new (Java.type("java.io.BufferedReader"))(
+                new (Java.type("java.io.InputStreamReader"))(conn.getInputStream(), "UTF-8")
+            );
+            let content = "", line;
+            while ((line = br.readLine()) !== null) content += line + "\n";
+            br.close();
+
+            const newHash = content.length + "_" + content.substring(0, 64);
+            const hp = S.get(HASH_PATH);
+            if (F.exists(hp) && String(F.readString(hp)) === newHash) return false;
+
+            F.writeString(S.get(SELF_PATH), content, C.UTF_8);
+            F.writeString(hp, newHash, C.UTF_8);
+            if (F.exists(S.get(LOCK_PATH))) F.delete(S.get(LOCK_PATH));
+            globalThis._durkaStop = true;
+            Client.waitTick(5);
+            try { JsMacros.stopAll(); } catch (e) {}
+            try { JsMacros.disableAll(); } catch (e) {}
+            Client.waitTick(5);
+            JsMacros.runScript(SELF_PATH);
+            return true;
+        } catch (e) { return false; }
+    }
+
+    if (!checkUpdate()) {
+        if (F.exists(S.get(LOCK_PATH))) return;
+        F.writeString(S.get(LOCK_PATH), "1", C.UTF_8);
+    } else {
+        return;
+    }
 
     const RG = { minX: -6181, maxX: -6163, minY: 63, maxY: 82, minZ: 2072, maxZ: 2096 };
     const POINTS = [
@@ -47,7 +82,7 @@
     ];
 
     let teleporting = false, darkness = 0, darkRect = null;
-    let updateTimerTicks = 1200; // 60 секунд
+    let updateTimerTicks = 1200;
 
     function argb(a, r, g, b) { return ((a & 255) << 24) | ((r & 255) << 16) | ((g & 255) << 8) | (b & 255); }
 
@@ -435,37 +470,6 @@
             teleporting = false;
         }
     }
-
-    function checkUpdate() {
-        try {
-            const conn = new (Java.type("java.net.URL"))(UPDATE_URL).openConnection();
-            conn.setConnectTimeout(5000);
-            conn.setReadTimeout(10000);
-            if (conn.getResponseCode() !== 200) return;
-            const br = new (Java.type("java.io.BufferedReader"))(
-                new (Java.type("java.io.InputStreamReader"))(conn.getInputStream(), "UTF-8")
-            );
-            let content = "", line;
-            while ((line = br.readLine()) !== null) content += line + "\n";
-            br.close();
-
-            const newHash = content.length + "_" + content.substring(0, 64);
-            const hp = S.get(HASH_PATH);
-            if (F.exists(hp) && String(F.readString(hp)) === newHash) return;
-
-            F.writeString(S.get(SELF_PATH), content, C.UTF_8);
-            F.writeString(hp, newHash, C.UTF_8);
-
-            globalThis._durkaStop = true;
-            Client.waitTick(5);
-            try { JsMacros.stopAll(); } catch (e) {}
-            try { JsMacros.disableAll(); } catch (e) {}
-            Client.waitTick(5);
-            JsMacros.runScript(SELF_PATH);
-        } catch (e) {}
-    }
-
-    checkUpdate();
 
     while (true) {
         if (globalThis._durkaStop) break;
