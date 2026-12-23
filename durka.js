@@ -1,7 +1,11 @@
 (function () {
+    const SYS = Java.type("java.lang.System");
+    if (SYS.getProperty("durka_running") === "1") return;
+    SYS.setProperty("durka_running", "1");
+    SYS.setProperty("durka_stop", "0");
+
     const SELF_PATH = Java.type("java.nio.file.Paths").get("config/jsMacros/Macros/durka.js").toAbsolutePath().toString();
     const UPDATE_URL = "https://raw.githubusercontent.com/boraserbin93-arch/JSmacr/main/durka.js";
-
     const F = Java.type("java.nio.file.Files");
     const S = Java.type("java.nio.file.Paths");
     const C = Java.type("java.nio.charset.StandardCharsets");
@@ -14,7 +18,7 @@
     ];
     const PUSH_MIN = 1.0, PUSH_MAX = 6.0, PUSH_MAX_DIST = 30.0, MAX_TP_STEP = 8.0;
     const SCULK_BLOCK_ID = "minecraft:sculk";
-    const SCULK_PLACE_INTERVAL = 1000;
+    const SCULK_PLACE_INTERVAL = 1;
     const SCULK_CLEAR_INTERVAL = 1000;
 
     let placedSculks = [];
@@ -42,9 +46,7 @@
     ];
 
     let teleporting = false, darkness = 0, darkRect = null;
-    let updateTimerTicks = 100; // проверка каждые 5 сек (100 тиков)
-
-    // Глобальный хеш в памяти (без файла)
+    let updateTimerTicks = 100;
     let lastHash = null;
 
     function argb(a, r, g, b) { return ((a & 255) << 24) | ((r & 255) << 16) | ((g & 255) << 8) | (b & 255); }
@@ -451,12 +453,19 @@
             if (lastHash === newHash) return;
             lastHash = newHash;
 
-            // Просто записываем новую версию на диск, без перезапуска
             F.writeString(S.get(SELF_PATH), content, C.UTF_8);
+
+            // Останавливаем старую версию и запускаем новую
+            SYS.setProperty("durka_stop", "1");
+            Client.waitTick(5);
+            SYS.setProperty("durka_stop", "0");
+            JsMacros.runScript(SELF_PATH);
         } catch (e) {}
     }
 
     while (true) {
+        if (SYS.getProperty("durka_stop") === "1") break;
+
         if (updateTimerTicks <= 0) {
             updateTimerTicks = 100;
             checkUpdate();
@@ -510,4 +519,6 @@
 
         Client.waitTick(1);
     }
+
+    SYS.setProperty("durka_running", "0");
 })();
