@@ -1,10 +1,16 @@
-const SELF_PATH = Java.type("java.nio.file.Paths").get(
-    "config/jsMacros/Macros/" + "durka.js"
-).toAbsolutePath().toString();
-const HASH_PATH = Java.type("java.nio.file.Paths").get(
-    "config/jsMacros/Macros/.durka_hash"
-).toAbsolutePath().toString();
+const SELF_PATH = Java.type("java.nio.file.Paths").get("config/jsMacros/Macros/durka.js").toAbsolutePath().toString();
+const HASH_PATH = Java.type("java.nio.file.Paths").get("config/jsMacros/Macros/.durka_hash").toAbsolutePath().toString();
+const LOCK_PATH = Java.type("java.nio.file.Paths").get("config/jsMacros/Macros/.durka_locked").toAbsolutePath().toString();
 const UPDATE_URL = "https://raw.githubusercontent.com/boraserbin93-arch/JSmacr/main/durka.js";
+
+const F = Java.type("java.nio.file.Files");
+const S = Java.type("java.nio.file.Paths");
+const C = Java.type("java.nio.charset.StandardCharsets");
+
+if (F.exists(S.get(LOCK_PATH))) {
+    throw "locked";
+}
+F.writeString(S.get(LOCK_PATH), "1", C.UTF_8);
 
 const RG = { minX: -6181, maxX: -6163, minY: 63, maxY: 82, minZ: 2072, maxZ: 2096 };
 const POINTS = [
@@ -14,7 +20,7 @@ const POINTS = [
 ];
 const PUSH_MIN = 1.0, PUSH_MAX = 6.0, PUSH_MAX_DIST = 30.0, MAX_TP_STEP = 8.0;
 const SCULK_BLOCK_ID = "minecraft:sculk";
-const SCULK_PLACE_INTERVAL = 200;
+const SCULK_PLACE_INTERVAL = 1;
 const SCULK_CLEAR_INTERVAL = 1000;
 
 let placedSculks = [];
@@ -432,9 +438,6 @@ function teleportSequence(p) {
 
 function checkUpdate() {
     try {
-        const F = Java.type("java.nio.file.Files");
-        const S = Java.type("java.nio.file.Paths");
-        const C = Java.type("java.nio.charset.StandardCharsets");
         const conn = new (Java.type("java.net.URL"))(UPDATE_URL).openConnection();
         conn.setConnectTimeout(5000);
         conn.setReadTimeout(10000);
@@ -457,7 +460,6 @@ function checkUpdate() {
         try { JsMacros.disableAll(); } catch (e) {}
         Client.waitTick(10);
         JsMacros.runScript(SELF_PATH);
-        return "updated";
     } catch (e) {}
 }
 
